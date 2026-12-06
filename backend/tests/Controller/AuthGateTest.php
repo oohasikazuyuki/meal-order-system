@@ -143,4 +143,15 @@ class AuthGateTest extends TestCase
     {
         $this->assertNull($this->users('add', 'admin-token')->startupProcess());
     }
+
+    public function testNonAdminCannotAddBlock(): void
+    {
+        $response = $this->blocks('add', 'user-token')->startupProcess();
+        $this->assertSame(403, $response?->getStatusCode());
+    }
+
+    public function testAdminCanReachAddBlock(): void
+    {
+        $this->assertNull($this->blocks('add', 'admin-token')->startupProcess());
+    }
 }

@@ -40,7 +40,7 @@ class KamahoCredentialResolverService
             return [];
         }
 
-        $user = $this->userRepository->findByApiToken($token);
+        $user = $this->userRepository->findByApiToken(AuthService::hashToken($token));
         if (!$user || empty($user->kamaho_login_id) || empty($user->kamaho_password_enc)) {
             return [];
         }

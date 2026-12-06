@@ -7,6 +7,7 @@ use App\Service\CredentialCryptoService;
 use App\Service\CredentialDecryptionException;
 use App\Service\KamahoApiService;
 use App\Service\KamahoCredentialResolverService;
+use Cake\Event\EventInterface;
 use Cake\I18n\FrozenTime;
 
 class RoomsController extends AppController
@@ -22,6 +23,15 @@ class RoomsController extends AppController
         $this->userRepository = new UserRepository();
         $this->credentialCryptoService = new CredentialCryptoService();
         $this->kamahoCredentialResolverService = new KamahoCredentialResolverService();
+    }
+
+    public function beforeFilter(EventInterface $event): void
+    {
+        parent::beforeFilter($event);
+        $action = (string)$this->request->getParam('action');
+        if (in_array($action, ['add', 'delete', 'syncKamaho'], true)) {
+            $this->requireAdmin($event);
+        }
     }
 
     /** GET /api/rooms.json */
@@ -106,7 +116,7 @@ class RoomsController extends AppController
             $this->viewBuilder()->setOption('serialize', ['ok', 'message', 'room_count', 'kamaho_login_id']);
         } catch (\RuntimeException $e) {
             $this->response = $this->response->withStatus(401);
-            $this->set(['ok' => false, 'message' => $e->getMessage()]);
+            $this->set(['ok' => false, 'message' => 'kamaho 連携ログインに失敗しました']);
             $this->viewBuilder()->setOption('serialize', ['ok', 'message']);
         }
     }
@@ -134,7 +144,7 @@ class RoomsController extends AppController
             return;
         } catch (\RuntimeException $e) {
             $this->response = $this->response->withStatus(502);
-            $this->set(['ok' => false, 'message' => $e->getMessage()]);
+            $this->set(['ok' => false, 'message' => 'kamaho からの部屋同期に失敗しました']);
             $this->viewBuilder()->setOption('serialize', ['ok', 'message']);
             return;
         }

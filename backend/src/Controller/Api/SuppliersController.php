@@ -2,6 +2,7 @@
 namespace App\Controller\Api;
 
 use App\Controller\AppController;
+use Cake\Event\EventInterface;
 
 /**
  * 仕入先マスタ API
@@ -14,17 +15,28 @@ use App\Controller\AppController;
  * POST   /api/suppliers/:id/template   — アップロード
  * DELETE /api/suppliers/:id/template   — 削除（デフォルトに戻す）
  * GET    /api/suppliers/:id/template   — ダウンロード
+ *
+ * 変更系は管理者のみ。xlsm（マクロ）は受け付けない。
  */
 class SuppliersController extends AppController
 {
     private const UPLOAD_DIR = APP . '../../resources/uploaded_templates/';
     private const MAX_SIZE   = 10 * 1024 * 1024; // 10MB
-    private const ALLOW_EXT  = ['xlsx', 'xlsm'];
+    private const ALLOW_EXT  = ['xlsx'];
 
     public function initialize(): void
     {
         parent::initialize();
         $this->Suppliers = $this->fetchTable('Suppliers');
+    }
+
+    public function beforeFilter(EventInterface $event): void
+    {
+        parent::beforeFilter($event);
+        $action = (string)$this->request->getParam('action');
+        if (in_array($action, ['add', 'edit', 'delete', 'uploadTemplate', 'deleteTemplate'], true)) {
+            $this->requireAdmin($event);
+        }
     }
 
     public function index(): void
@@ -116,21 +128,32 @@ class SuppliersController extends AppController
         $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
         if (!in_array($ext, self::ALLOW_EXT, true)) {
             $this->response = $this->response->withStatus(400);
-            $this->set(['ok' => false, 'message' => 'xlsx または xlsm ファイルのみアップロードできます']);
+            $this->set(['ok' => false, 'message' => 'xlsx ファイルのみアップロードできます（xlsm は不可）']);
             $this->viewBuilder()->setOption('serialize', ['ok', 'message']);
             return;
         }
 
-        // MIMEタイプ検証（xlsx/xlsm の MIME）
+        // MIMEタイプ検証（クライアント申告だけに頼らないよう ZIP/OOXML 署名も確認）
         $allowedMimes = [
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'application/vnd.ms-excel.sheet.macroenabled.12',
-            'application/octet-stream', // 一部ブラウザが送るフォールバック
+            'application/zip',
         ];
         $mime = $file->getClientMediaType() ?? '';
-        if (!in_array($mime, $allowedMimes, true)) {
+        if ($mime !== '' && !in_array($mime, $allowedMimes, true) && $mime !== 'application/octet-stream') {
             $this->response = $this->response->withStatus(400);
             $this->set(['ok' => false, 'message' => '不正なファイル形式です']);
+            $this->viewBuilder()->setOption('serialize', ['ok', 'message']);
+            return;
+        }
+
+        $stream = $file->getStream();
+        $stream->rewind();
+        $magic = $stream->read(4);
+        $stream->rewind();
+        // xlsx は ZIP (PK\x03\x04)
+        if ($magic === false || !str_starts_with($magic, "PK\x03\x04")) {
+            $this->response = $this->response->withStatus(400);
+            $this->set(['ok' => false, 'message' => 'xlsx (Office Open XML) ではありません']);
             $this->viewBuilder()->setOption('serialize', ['ok', 'message']);
             return;
         }

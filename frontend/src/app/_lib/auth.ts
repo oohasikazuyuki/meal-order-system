@@ -7,7 +7,9 @@ const COOKIE_DAYS = 30
 
 function setCookie(name: string, value: string, days: number): void {
   const expires = new Date(Date.now() + days * 864e5).toUTCString()
-  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/; SameSite=Lax`
+  const secure = typeof window !== 'undefined' && window.location.protocol === 'https:' ? '; Secure' : ''
+  // HttpOnly は JS から付与できない。XSS 対策はトークンの DB ハッシュ化と合わせて段階対応。
+  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/; SameSite=Strict${secure}`
 }
 
 function deleteCookie(name: string): void {

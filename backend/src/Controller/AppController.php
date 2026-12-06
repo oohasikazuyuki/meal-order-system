@@ -58,6 +58,50 @@ class AppController extends Controller
         $event->stopPropagation();
     }
 
+    protected function isAdmin(): bool
+    {
+        return ($this->authUser['role'] ?? null) === 'admin';
+    }
+
+    /**
+     * アクション途中で管理者以外を拒否する。拒否したら false。
+     */
+    protected function ensureAdmin(): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+        $this->response = $this->jsonError(403, '管理者のみ操作できます');
+        $this->set(['ok' => false, 'message' => '管理者のみ操作できます']);
+        $this->viewBuilder()->setOption('serialize', ['ok', 'message']);
+        return false;
+    }
+
+    /**
+     * 非管理者は自ブロック以外への書き込みを拒否する。
+     * @return bool true=許可 / false=拒否済み（レスポンス設定済）
+     */
+    protected function ensureBlockWriteAccess(?int $blockId): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+        $userBlockId = $this->authUser['block_id'] ?? null;
+        if ($userBlockId === null) {
+            $this->response = $this->jsonError(403, '担当ブロックが未設定のため操作できません');
+            $this->set(['ok' => false, 'message' => '担当ブロックが未設定のため操作できません']);
+            $this->viewBuilder()->setOption('serialize', ['ok', 'message']);
+            return false;
+        }
+        if ($blockId === null || (int)$blockId !== (int)$userBlockId) {
+            $this->response = $this->jsonError(403, '他ブロックのデータは操作できません');
+            $this->set(['ok' => false, 'message' => '他ブロックのデータは操作できません']);
+            $this->viewBuilder()->setOption('serialize', ['ok', 'message']);
+            return false;
+        }
+        return true;
+    }
+
     /**
      * ログイン確認は beforeFilter で済んでいる。ここは確認済みのユーザーを返すだけ。
      */
@@ -66,7 +110,7 @@ class AppController extends Controller
         return $this->authUser;
     }
 
-    private function jsonError(int $status, string $message): \Cake\Http\Response
+    protected function jsonError(int $status, string $message): \Cake\Http\Response
     {
         return $this->response
             ->withStatus($status)

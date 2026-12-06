@@ -34,12 +34,24 @@ class KamahoApiService
     /** キャッシュ: kamaho roomId => roomName */
     private ?array $roomsCache = null;
 
-    public function __construct()
+    /**
+     * @param array{login_account?: string, login_password?: string, base_url?: string} $options
+     *   ユーザー連携の資格情報を優先する。空の場合のみ環境変数の共有アカウントへフォールバック。
+     */
+    public function __construct(array $options = [])
     {
-        $this->baseUrl       = rtrim((string)(getenv('KAMAHO_BASE_URL') ?: 'https://kamaho-shokusu.jp'), '/');
-        $this->loginAccount  = (string)(getenv('KAMAHO_LOGIN_ACCOUNT') ?: '');
-        $this->loginPassword = (string)(getenv('KAMAHO_LOGIN_PASSWORD') ?: '');
-        $this->cookieFile    = sys_get_temp_dir() . '/kamaho_cookie_' . getmypid() . '.txt';
+        $this->baseUrl = rtrim((string)($options['base_url'] ?? getenv('KAMAHO_BASE_URL') ?: 'https://kamaho-shokusu.jp'), '/');
+
+        $account = trim((string)($options['login_account'] ?? ''));
+        $password = (string)($options['login_password'] ?? '');
+        if ($account !== '' && $password !== '') {
+            $this->loginAccount = $account;
+            $this->loginPassword = $password;
+        } else {
+            $this->loginAccount  = (string)(getenv('KAMAHO_LOGIN_ACCOUNT') ?: '');
+            $this->loginPassword = (string)(getenv('KAMAHO_LOGIN_PASSWORD') ?: '');
+        }
+        $this->cookieFile = sys_get_temp_dir() . '/kamaho_cookie_' . hash('sha256', $this->loginAccount . '|' . getmypid()) . '.txt';
     }
 
     /**

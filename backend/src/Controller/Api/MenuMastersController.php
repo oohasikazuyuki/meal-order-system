@@ -74,6 +74,14 @@ class MenuMastersController extends AppController
         $data  = $this->request->getData();
 
         $blockId = isset($data['block_id']) && $data['block_id'] !== '' ? (int)$data['block_id'] : null;
+        // 共通マスタ（block_id null）の作成は管理者のみ
+        if ($blockId === null) {
+            if (!$this->ensureAdmin()) {
+                return;
+            }
+        } elseif (!$this->ensureBlockWriteAccess($blockId)) {
+            return;
+        }
         $dishCategory = isset($data['dish_category']) && $data['dish_category'] !== '' ? trim((string)$data['dish_category']) : null;
         $entity = $this->MenuMasters->newEntity([
             'name'             => trim((string)($data['name'] ?? '')),
@@ -106,9 +114,27 @@ class MenuMastersController extends AppController
         $data  = $this->request->getData();
         $entity = $this->MenuMasters->get($id);
 
+        $existingBlockId = $entity->block_id !== null ? (int)$entity->block_id : null;
+        if ($existingBlockId === null) {
+            if (!$this->ensureAdmin()) {
+                return;
+            }
+        } elseif (!$this->ensureBlockWriteAccess($existingBlockId)) {
+            return;
+        }
+
         $blockId = array_key_exists('block_id', $data)
             ? (($data['block_id'] !== '' && $data['block_id'] !== null) ? (int)$data['block_id'] : null)
             : $entity->block_id;
+        if ($blockId !== $existingBlockId) {
+            if ($blockId === null) {
+                if (!$this->ensureAdmin()) {
+                    return;
+                }
+            } elseif (!$this->ensureBlockWriteAccess((int)$blockId)) {
+                return;
+            }
+        }
         $dishCategory = array_key_exists('dish_category', $data)
             ? (($data['dish_category'] !== '' && $data['dish_category'] !== null) ? trim((string)$data['dish_category']) : null)
             : $entity->dish_category;
@@ -143,6 +169,14 @@ class MenuMastersController extends AppController
     public function delete(int $id): void
     {
         $entity = $this->MenuMasters->get($id);
+        $existingBlockId = $entity->block_id !== null ? (int)$entity->block_id : null;
+        if ($existingBlockId === null) {
+            if (!$this->ensureAdmin()) {
+                return;
+            }
+        } elseif (!$this->ensureBlockWriteAccess($existingBlockId)) {
+            return;
+        }
         $this->MenuMasters->delete($entity);
 
         $this->set(['ok' => true]);

@@ -33,7 +33,13 @@ class MenusController extends AppController
     /** POST /api/menus.json - メニュー登録（date+meal_typeでupsert） */
     public function add(): void
     {
-        $result = $this->menuService->saveMenu($this->request->getData());
+        $data = $this->request->getData();
+        $blockId = isset($data['block_id']) && $data['block_id'] !== '' ? (int)$data['block_id'] : null;
+        if (!$this->ensureBlockWriteAccess($blockId)) {
+            return;
+        }
+
+        $result = $this->menuService->saveMenu($data);
 
         $this->response = $this->response->withStatus($result['status']);
         $this->set([
@@ -47,6 +53,10 @@ class MenusController extends AppController
     /** DELETE /api/menus/:id.json */
     public function delete(int $id): void
     {
+        $menu = $this->fetchTable('Menus')->get($id);
+        if (!$this->ensureBlockWriteAccess($menu->block_id !== null ? (int)$menu->block_id : null)) {
+            return;
+        }
         $this->menuService->deleteMenu($id);
         $this->set(['success' => true]);
         $this->viewBuilder()->setOption('serialize', ['success']);
@@ -64,6 +74,13 @@ class MenusController extends AppController
         $includeBirthdayMenu = (bool)($data['include_birthday_menu'] ?? true);
         $overwrite   = (bool)($data['overwrite'] ?? false);
         $blockId     = isset($data['block_id']) && $data['block_id'] !== '' ? (int)$data['block_id'] : null;
+        if ($blockId === null) {
+            if (!$this->ensureAdmin()) {
+                return;
+            }
+        } elseif (!$this->ensureBlockWriteAccess($blockId)) {
+            return;
+        }
 
         $result = $this->menuService->scheduleRoutine(
             $sourceStart,
@@ -91,6 +108,13 @@ class MenusController extends AppController
         $includeBirthdayMenu = (bool)($data['include_birthday_menu'] ?? true);
         $replaceExisting = (bool)($data['replace_existing'] ?? true);
         $blockId = isset($data['block_id']) && $data['block_id'] !== '' ? (int)$data['block_id'] : null;
+        if ($blockId === null) {
+            if (!$this->ensureAdmin()) {
+                return;
+            }
+        } elseif (!$this->ensureBlockWriteAccess($blockId)) {
+            return;
+        }
 
         $result = $this->menuService->copyRoutine(
             $sourceStart,
