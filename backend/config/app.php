@@ -30,7 +30,8 @@ return [
         'cacheTime' => '+1 hour',
     ],
     'Security' => [
-        'salt' => $e('SECURITY_SALT', 'meal-order-default-salt-change-me'),
+        // 未設定のまま既定ソルトで動かさない（資格情報の一括復号を防ぐ）
+        'salt' => $e('SECURITY_SALT', ''),
     ],
     'Error' => [
         'errorLevel' => E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED,

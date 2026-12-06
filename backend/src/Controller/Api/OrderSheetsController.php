@@ -845,7 +845,7 @@ class OrderSheetsController extends AppController
             
             $token = $m[1];
             
-            $user = $this->Users->find()->where(['api_token' => $token])->first();
+            $user = $this->Users->find()->where(['api_token' => \App\Service\AuthService::hashToken($token)])->first();
                 
             if (!$user) {
                 error_log("getUserContext: User not found for token");

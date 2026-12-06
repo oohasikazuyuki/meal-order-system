@@ -1,8 +1,8 @@
 <?php
 return [
-    'debug' => filter_var(getenv('DEBUG') ?: true, FILTER_VALIDATE_BOOLEAN),
+    'debug' => filter_var(getenv('DEBUG') ?: 'false', FILTER_VALIDATE_BOOLEAN),
     'Security' => [
-        'salt' => getenv('SECURITY_SALT') ?: 'meal-order-default-salt-change-me',
+        'salt' => getenv('SECURITY_SALT') ?: '',
     ],
     'Datasources' => [
         'default' => [

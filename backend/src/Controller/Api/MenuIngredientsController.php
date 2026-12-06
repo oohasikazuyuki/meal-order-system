@@ -54,6 +54,16 @@ class MenuIngredientsController extends AppController
             return;
         }
 
+        $master = $this->fetchTable('MenuMasters')->get($masterId);
+        $masterBlockId = $master->block_id !== null ? (int)$master->block_id : null;
+        if ($masterBlockId === null) {
+            if (!$this->ensureAdmin()) {
+                return;
+            }
+        } elseif (!$this->ensureBlockWriteAccess($masterBlockId)) {
+            return;
+        }
+
         $this->MenuIngredients->deleteAll(['menu_master_id' => $masterId]);
 
         $saved = [];

@@ -35,7 +35,13 @@ class BirthdayMenuDatesController extends AppController
     /** POST /api/birthday-menu-dates.json */
     public function add(): void
     {
-        $result = $this->service->save($this->request->getData());
+        $data = $this->request->getData();
+        $blockId = isset($data['block_id']) && $data['block_id'] !== '' ? (int)$data['block_id'] : null;
+        if (!$this->ensureBlockWriteAccess($blockId)) {
+            return;
+        }
+
+        $result = $this->service->save($data);
 
         $this->response = $this->response->withStatus($result['status']);
         $this->set([
@@ -49,7 +55,19 @@ class BirthdayMenuDatesController extends AppController
     /** PUT /api/birthday-menu-dates/:id.json */
     public function edit(int $id): void
     {
-        $result = $this->service->update($id, $this->request->getData());
+        $existing = $this->fetchTable('BirthdayMenuDates')->get($id);
+        if (!$this->ensureBlockWriteAccess($existing->block_id !== null ? (int)$existing->block_id : null)) {
+            return;
+        }
+        $data = $this->request->getData();
+        if (array_key_exists('block_id', $data)) {
+            $nextBlock = $data['block_id'] !== '' && $data['block_id'] !== null ? (int)$data['block_id'] : null;
+            if (!$this->ensureBlockWriteAccess($nextBlock)) {
+                return;
+            }
+        }
+
+        $result = $this->service->update($id, $data);
 
         $this->response = $this->response->withStatus($result['status']);
         $this->set([
@@ -63,6 +81,10 @@ class BirthdayMenuDatesController extends AppController
     /** DELETE /api/birthday-menu-dates/:id.json */
     public function delete(int $id): void
     {
+        $existing = $this->fetchTable('BirthdayMenuDates')->get($id);
+        if (!$this->ensureBlockWriteAccess($existing->block_id !== null ? (int)$existing->block_id : null)) {
+            return;
+        }
         $this->service->delete($id);
         $this->set(['success' => true]);
         $this->viewBuilder()->setOption('serialize', ['success']);

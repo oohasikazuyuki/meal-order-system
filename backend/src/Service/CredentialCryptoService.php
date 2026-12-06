@@ -48,12 +48,18 @@ class CredentialCryptoService
      * Security::encrypt は32バイト以上の鍵を要求する。
      * salt の長さに関係なく満たせるよう、ハッシュを通してから渡す。
      */
+    private const FORBIDDEN_DEFAULTS = [
+        'meal-order-default-salt-change-me',
+        'changeme',
+        'secret',
+    ];
+
     private function key(): string
     {
         $salt = (string)Security::getSalt();
-        if ($salt === '') {
+        if ($salt === '' || in_array($salt, self::FORBIDDEN_DEFAULTS, true)) {
             throw new RuntimeException(
-                'SECURITY_SALT が設定されていません。資格情報を暗号化できません。'
+                'SECURITY_SALT が未設定、または危険な既定値です。環境ごとに固有の値を設定してください。'
             );
         }
         return hash('sha256', $salt);

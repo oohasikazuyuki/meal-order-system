@@ -39,9 +39,9 @@ class AuthService
             ];
         }
 
-        // トークン生成・保存
+        // 平文は一度だけ返し、DBにはハッシュだけ残す
         $token = bin2hex(random_bytes(32));
-        $user->api_token = $token;
+        $user->api_token = self::hashToken($token);
         $user->api_token_expires_at = DateTime::now()->addDays(self::TOKEN_TTL_DAYS);
         $this->userRepository->save($user);
 
@@ -50,6 +50,11 @@ class AuthService
             'token' => $token,
             'user' => $this->toArray($user)
         ];
+    }
+
+    public static function hashToken(string $token): string
+    {
+        return hash('sha256', $token);
     }
 
     /**
@@ -77,7 +82,7 @@ class AuthService
             return false;
         }
 
-        $user = $this->userRepository->findByApiToken($token);
+        $user = $this->userRepository->findByApiToken(self::hashToken($token));
         if ($user) {
             $user->api_token = null;
             $user->api_token_expires_at = null;
@@ -100,7 +105,7 @@ class AuthService
             ];
         }
 
-        $user = $this->userRepository->findByApiToken($token);
+        $user = $this->userRepository->findByApiToken(self::hashToken($token));
 
         // 期限が空のトークンは期限導入前のもの。無効として扱う
         if (!$user || $user->api_token_expires_at === null || $user->api_token_expires_at->isPast()) {

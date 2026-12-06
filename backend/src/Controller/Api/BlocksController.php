@@ -4,6 +4,7 @@ namespace App\Controller\Api;
 use App\Controller\AppController;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\Database\Exception\DatabaseException;
+use Cake\Event\EventInterface;
 
 class BlocksController extends AppController
 {
@@ -11,6 +12,15 @@ class BlocksController extends AppController
     {
         parent::initialize();
         $this->Blocks = $this->fetchTable('Blocks');
+    }
+
+    public function beforeFilter(EventInterface $event): void
+    {
+        parent::beforeFilter($event);
+        $action = (string)$this->request->getParam('action');
+        if (in_array($action, ['add', 'delete'], true)) {
+            $this->requireAdmin($event);
+        }
     }
 
     /** GET /api/blocks.json - ブロック一覧（部屋+グラム設定含む） */

@@ -5,6 +5,7 @@ use App\Controller\AppController;
 use App\Repository\UserRepository;
 use App\Service\AuthService;
 use App\Service\CredentialCryptoService;
+use App\Service\LoginRateLimiter;
 use Cake\I18n\FrozenTime;
 
 /**
@@ -34,16 +35,35 @@ class AuthController extends AppController
         $data = $this->request->getData();
         $loginId = trim((string)($data['login_id'] ?? ''));
         $password = (string)($data['password'] ?? '');
+        $clientIp = (string)($this->request->clientIp() ?: 'unknown');
+        $rateKey = strtolower($loginId) . '|' . $clientIp;
+        $limiter = new LoginRateLimiter();
+
+        if ($limiter->isBlocked($rateKey)) {
+            $sec = $limiter->remainingLockSeconds($rateKey);
+            $this->response = $this->response->withStatus(429);
+            $this->set([
+                'ok' => false,
+                'message' => 'ログイン試行が多すぎます。しばらくしてから再試行してください'
+                    . ($sec > 0 ? "（約{$sec}秒後）" : ''),
+            ]);
+            $this->viewBuilder()->setOption('serialize', ['ok', 'message']);
+            return;
+        }
 
         $result = $this->authService->login($loginId, $password);
 
         if (!$result['success']) {
+            if (($result['status'] ?? 0) === 401) {
+                $limiter->recordFailure($rateKey);
+            }
             $this->response = $this->response->withStatus($result['status']);
             $this->set(['ok' => false, 'message' => $result['message']]);
             $this->viewBuilder()->setOption('serialize', ['ok', 'message']);
             return;
         }
 
+        $limiter->clear($rateKey);
         $this->set([
             'ok' => true,
             'token' => $result['token'],

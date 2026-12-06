@@ -173,6 +173,9 @@ class BlockOrderQuantitiesController extends AppController
             if (!$blockId || !in_array($mealType, [1, 2, 3, 4], true)) {
                 continue;
             }
+            if (!$this->ensureBlockWriteAccess($blockId)) {
+                return;
+            }
 
             $existing = $this->BlockOrderQuantities->find()
                 ->where(['order_date' => $orderDate, 'block_id' => $blockId, 'meal_type' => $mealType])
