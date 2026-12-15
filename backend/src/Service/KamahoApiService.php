@@ -134,7 +134,10 @@ class KamahoApiService
      * getAllRoomsMealCounts エンドポイントを使用（data.result 形式）
      *
      * @param string $date YYYY-MM-DD
+     * kamaho 側は管理者だけが使える。
+     *
      * @return array<int, int> meal_type => count (1=朝食, 2=昼食, 3=夕食, 4=弁当)
+     * @throws \RuntimeException 取得できなかったとき
      */
     public function getMealCountsByDate(string $date): array
     {
@@ -145,14 +148,10 @@ class KamahoApiService
         $body = $this->get($url);
 
         $json = json_decode($body, true);
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            Log::error('kamaho getMealCountsByDate: invalid JSON: ' . substr($body, 0, 200));
-            return [1 => 0, 2 => 0, 3 => 0, 4 => 0];
-        }
-
-        if (empty($json['ok'])) {
-            Log::error('kamaho getMealCountsByDate: ok=false: ' . ($json['message'] ?? ''));
-            return [1 => 0, 2 => 0, 3 => 0, 4 => 0];
+        // 権限が無い（kamaho の管理者でない）ときも ok=false になる。0 と取り違えないよう例外にする
+        if (!is_array($json) || empty($json['ok'])) {
+            Log::error('kamaho getMealCountsByDate failed: ' . (is_array($json) ? ($json['message'] ?? '') : substr($body, 0, 200)));
+            throw new \RuntimeException('kamaho から全施設の食数を取得できませんでした（連携アカウントが kamaho の管理者か確認してください）');
         }
 
         // レスポンス形式: {"ok":true,"data":{"result":[{"date":"...","morning":N,"lunch":N,"dinner":N,"bento":N}]}}
