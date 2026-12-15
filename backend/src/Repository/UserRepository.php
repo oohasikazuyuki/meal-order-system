@@ -25,6 +25,11 @@ class UserRepository
         return $this->Users->find()->where(['api_token' => $token])->first();
     }
 
+    public function findByKamahoUserId(int $kamahoUserId)
+    {
+        return $this->Users->find()->where(['kamaho_user_id' => $kamahoUserId])->first();
+    }
+
     public function findById(int $id)
     {
         return $this->Users->find()->where(['id' => $id])->first();

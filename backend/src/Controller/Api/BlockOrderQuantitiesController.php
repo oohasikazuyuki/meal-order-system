@@ -3,7 +3,9 @@ namespace App\Controller\Api;
 
 use App\Controller\AppController;
 use Cake\Cache\Cache;
+use App\Service\CredentialCryptoService;
 use App\Service\KamahoApiService;
+use App\Service\KamahoOAuthService;
 use App\Service\KamahoCredentialResolverService;
 
 /**
@@ -62,7 +64,7 @@ class BlockOrderQuantitiesController extends AppController
         //    保存済みの値があるセルでは kamaho の値を使わないため、
         //    全ブロック×全食事種別が保存済みなら外部通信そのものを省く。
         $kamahoByRoom = $this->needsKamahoCounts($blocks, $savedByBlockMeal)
-            ? $this->loadKamahoMealCounts($date)
+            ? $this->loadKamahoMealCounts($date, (int)$user['id'])
             : [];
 
         // 4. この日のメニュー一覧（名前・グラム量）
@@ -222,7 +224,7 @@ class BlockOrderQuantitiesController extends AppController
      * 1週間分の画面は同じ瞬間に7日分を並べて要求するため、結果も失敗も短時間キャッシュする。
      * 連携が未設定・停止中でも、7回続けて数百msずつ待たされることがなくなる。
      */
-    private function loadKamahoMealCounts(string $date): array
+    private function loadKamahoMealCounts(string $date, int $userId): array
     {
         $cacheKey = 'kamaho_meal_counts_' . $date;
         $cached   = Cache::read($cacheKey, 'kamaho');
@@ -238,6 +240,21 @@ class BlockOrderQuantitiesController extends AppController
 
         $counts = [];
         try {
+            $token = $this->kamahoTokenOf($userId);
+            if ($token !== null) {
+                // 連携済み: kamaho の食数 API から週（月〜日）を1回で取り、日ごとにキャッシュする
+                $monday = (new \DateTimeImmutable($date))->modify('monday this week');
+                $byDate = (new KamahoOAuthService())->getMealCountsByRoomForRange(
+                    $token,
+                    $monday->format('Y-m-d'),
+                    $monday->modify('+6 days')->format('Y-m-d'),
+                );
+                for ($i = 0; $i < 7; $i++) {
+                    $d = $monday->modify("+$i days")->format('Y-m-d');
+                    Cache::write('kamaho_meal_counts_' . $d, $byDate[$d] ?? [], 'kamaho');
+                }
+                return $byDate[$date] ?? [];
+            }
             $counts = $this->buildKamahoServiceFromRequest()->getMealCountsByRoomForDate($date);
         } catch (\Throwable $e) {
             // kamaho が取れなくても継続（0扱い）
@@ -248,6 +265,13 @@ class BlockOrderQuantitiesController extends AppController
         Cache::write($cacheKey, $counts, 'kamaho');
 
         return $counts;
+    }
+
+    /** 食数管理システムと連携済みなら、そのトークン */
+    private function kamahoTokenOf(int $userId): ?string
+    {
+        $encrypted = $this->fetchTable('Users')->find()->select(['kamaho_token_enc'])->where(['id' => $userId])->first()?->kamaho_token_enc;
+        return $encrypted ? (new CredentialCryptoService())->decrypt($encrypted) : null;
     }
 
     private function buildKamahoServiceFromRequest(): KamahoApiService

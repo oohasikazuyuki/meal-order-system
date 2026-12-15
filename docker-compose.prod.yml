@@ -42,6 +42,9 @@ services:
       KAMAHO_BASE_URL: ${KAMAHO_BASE_URL:-}
       KAMAHO_LOGIN_ACCOUNT: ${KAMAHO_LOGIN_ACCOUNT:-}
       KAMAHO_LOGIN_PASSWORD: ${KAMAHO_LOGIN_PASSWORD:-}
+      KAMAHO_OAUTH_CLIENT_ID: ${KAMAHO_OAUTH_CLIENT_ID:-meal-order}
+      KAMAHO_OAUTH_CLIENT_SECRET: ${KAMAHO_OAUTH_CLIENT_SECRET:-}
+      KAMAHO_OAUTH_REDIRECT_URI: ${KAMAHO_OAUTH_REDIRECT_URI:-}
       AI_PUBLIC_ENABLED: ${AI_PUBLIC_ENABLED:-false}
       # groq を既定にする。openrouter の無料枠は50回/日で、毎回ちがうモデルに
       # 回されるため、献立の材料を20件作るだけで尽きる
@@ -67,6 +70,7 @@ services:
         # ビルド時に焼き込まれる。ブラウザから見えるURLを指定する
         NEXT_PUBLIC_API_URL: ${PUBLIC_BASE_URL}/api
         NEXT_PUBLIC_AI_PUBLIC_ENABLED: ${AI_PUBLIC_ENABLED:-false}
+        NEXT_PUBLIC_KAMAHO_LOGIN_ENABLED: ${KAMAHO_LOGIN_ENABLED:-false}
     restart: unless-stopped
     networks:
       - meal_network

@@ -83,6 +83,14 @@ return [
             'serialize' => true,
             'duration' => '+2 minutes',
         ],
+        // 食数管理システムとの連携の手続き中（state と PKCE の verifier）。許可画面から戻るまでの間だけ持つ
+        'kamaho_oauth' => [
+            'className' => 'Cake\Cache\Engine\FileEngine',
+            'prefix' => 'myapp_kamaho_oauth_',
+            'path' => CACHE,
+            'serialize' => true,
+            'duration' => '+10 minutes',
+        ],
         '_cake_core_' => [
             'className' => 'Cake\Cache\Engine\FileEngine',
             'prefix' => 'myapp_cake_core_',

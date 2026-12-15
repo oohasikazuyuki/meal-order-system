@@ -40,7 +40,8 @@ const allItems = navGroups.flatMap((g) => g.items)
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
-  const noShellPaths = ['/login', '/400', '/500']
+  // /kamaho/callback は食数管理システムから戻るところ（ログイン前にも開く）
+  const noShellPaths = ['/login', '/400', '/500', '/kamaho/callback']
   const isNoShellPath = pathname !== null && noShellPaths.includes(pathname)
   const [user, setUser] = useState<AuthUser | null>(null)
   const [checking, setChecking] = useState(true)

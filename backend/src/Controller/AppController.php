@@ -14,6 +14,9 @@ class AppController extends Controller
     private const PUBLIC_ACTIONS = [
         'Auth.login',
         'Auth.logout',
+        // 食数管理システムのアカウントでのログイン（state・PKCE・client_secret で守る）
+        'Auth.kamahoStart',
+        'Auth.kamahoCallback',
     ];
 
     /** beforeFilter で確認したログイン中のユーザー */
