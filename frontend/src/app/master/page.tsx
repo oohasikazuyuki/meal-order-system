@@ -26,7 +26,7 @@ import {
   type SupplierInput,
 } from '../_lib/api/client'
 import { todayStr, DOW_MON_FIRST } from '../_lib/date'
-import { rememberKamahoState } from '../_lib/kamahoOAuth'
+import { KAMAHO_LOGIN_ENABLED, rememberKamahoState } from '../_lib/kamahoOAuth'
 import { useStringParam } from '../_lib/useUrlState'
 import ErrorNotice from '../_components/ErrorNotice'
 import ConfirmDialog from '../_components/ConfirmDialog'
@@ -239,6 +239,7 @@ function RoomsTab() {
           </div>
         </div>
         <div className="sheet__body">
+          {KAMAHO_LOGIN_ENABLED && (
           <div className="btnrow">
             {kamahoLink?.linked ? (
               <>
@@ -266,6 +267,7 @@ function RoomsTab() {
               </>
             )}
           </div>
+          )}
           {kamahoRooms.length > 0 && (
             <p className="muted" style={{ margin: '0.5rem 0 0', fontSize: 'var(--fs-sm)' }}>
               取り込んだ部屋：{kamahoRooms.join('、')}

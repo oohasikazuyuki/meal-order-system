@@ -28,6 +28,9 @@ services:
       KAMAHO_BASE_URL: ${KAMAHO_BASE_URL}
       KAMAHO_LOGIN_ACCOUNT: ${KAMAHO_LOGIN_ACCOUNT}
       KAMAHO_LOGIN_PASSWORD: ${KAMAHO_LOGIN_PASSWORD}
+      KAMAHO_OAUTH_CLIENT_ID: ${KAMAHO_OAUTH_CLIENT_ID:-meal-order}
+      KAMAHO_OAUTH_CLIENT_SECRET: ${KAMAHO_OAUTH_CLIENT_SECRET:-}
+      KAMAHO_OAUTH_REDIRECT_URI: ${KAMAHO_OAUTH_REDIRECT_URI:-}
       AI_PUBLIC_ENABLED: ${AI_PUBLIC_ENABLED:-true}
       AI_PROVIDER: ${AI_PROVIDER:-openrouter}
       OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
@@ -65,6 +68,7 @@ services:
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:${WEB_PORT:-80}/api
       NEXT_PUBLIC_AI_PUBLIC_ENABLED: ${NEXT_PUBLIC_AI_PUBLIC_ENABLED:-true}
+      NEXT_PUBLIC_KAMAHO_LOGIN_ENABLED: ${NEXT_PUBLIC_KAMAHO_LOGIN_ENABLED:-false}
       WATCHPACK_POLLING: "true"
     command: >
       sh -c "mkdir -p /app/.next && [ -f /app/.next/prerender-manifest.json ] || printf '%s' '{\"version\":4,\"routes\":{},\"dynamicRoutes\":{},\"notFoundRoutes\":[],\"preview\":{\"previewModeId\":\"dev-preview-mode-id\",\"previewModeSigningKey\":\"dev-preview-signing-key\",\"previewModeEncryptionKey\":\"dev-preview-encryption-key\"}}' > /app/.next/prerender-manifest.json; npm run dev"

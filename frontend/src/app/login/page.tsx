@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { login, startKamahoLogin } from '../_lib/api/client'
-import { rememberKamahoState } from '../_lib/kamahoOAuth'
+import { KAMAHO_LOGIN_ENABLED, rememberKamahoState } from '../_lib/kamahoOAuth'
 import { saveAuth, isLoggedIn } from '../_lib/auth'
 
 function LoginForm() {
@@ -89,22 +89,26 @@ function LoginForm() {
             </p>
           )}
 
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={handleKamahoLogin}
-            disabled={kamahoLoading || loading}
-            style={{ width: '100%', justifyContent: 'center', padding: '0.6rem' }}
-          >
-            {kamahoLoading ? '移動しています' : '食数管理システムでログイン'}
-          </button>
-          <p className="muted" style={{ margin: '0.4rem 0 1rem', fontSize: 'var(--fs-sm)' }}>
-            食数管理システムと同じIDとパスワードで入れます。
-          </p>
+          {KAMAHO_LOGIN_ENABLED && (
+            <>
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={handleKamahoLogin}
+                disabled={kamahoLoading || loading}
+                style={{ width: '100%', justifyContent: 'center', padding: '0.6rem' }}
+              >
+                {kamahoLoading ? '移動しています' : '食数管理システムでログイン'}
+              </button>
+              <p className="muted" style={{ margin: '0.4rem 0 1rem', fontSize: 'var(--fs-sm)' }}>
+                食数管理システムと同じIDとパスワードで入れます。
+              </p>
 
-          <p className="muted" style={{ margin: '0 0 0.6rem', fontSize: 'var(--fs-sm)', borderTop: '1px solid var(--rule)', paddingTop: '0.8rem' }}>
-            発注システム専用のIDで入る
-          </p>
+              <p className="muted" style={{ margin: '0 0 0.6rem', fontSize: 'var(--fs-sm)', borderTop: '1px solid var(--rule)', paddingTop: '0.8rem' }}>
+                発注システム専用のIDで入る
+              </p>
+            </>
+          )}
 
           <label className="field">
             <span>ログインID</span>
@@ -130,7 +134,7 @@ function LoginForm() {
 
           <button
             type="submit"
-            className="btn"
+            className={KAMAHO_LOGIN_ENABLED ? 'btn' : 'btn btn--primary'}
             disabled={loading || kamahoLoading}
             style={{ width: '100%', justifyContent: 'center', padding: '0.5rem' }}
           >

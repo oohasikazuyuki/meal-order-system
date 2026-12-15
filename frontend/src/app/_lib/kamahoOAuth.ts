@@ -4,6 +4,9 @@
  */
 const KEY = 'kamaho_oauth'
 
+/** 食数管理システムのアカウントでのログイン・連携を使うか（kamaho 側の許可画面と食数 API が入ってから true にする） */
+export const KAMAHO_LOGIN_ENABLED = process.env.NEXT_PUBLIC_KAMAHO_LOGIN_ENABLED === 'true'
+
 export type KamahoOAuthMode = 'login' | 'link'
 
 export function rememberKamahoState(state: string, mode: KamahoOAuthMode, redirect = '/'): void {
