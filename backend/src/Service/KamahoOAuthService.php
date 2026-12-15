@@ -35,15 +35,19 @@ class KamahoOAuthService
     }
 
     /**
-     * 許可画面の URL。state（なりすまし防止）と PKCE の verifier は、戻ってくるまでサーバー側に置いておく。
+     * 許可画面の URL と state。state（なりすまし防止）と PKCE の verifier は、戻ってくるまでサーバー側に置いておく。
+     * 画面は state をブラウザにも控え、戻ってきたときに同じか確かめる（他人が始めた手続きでログインさせられないように）。
+     *
+     * @param int|null $userId 連携ならその利用者。ログイン（まだ誰か分からない）なら null
+     * @return array{url: string, state: string}
      */
-    public function authorizeUrl(int $userId): string
+    public function authorizeUrl(?int $userId): array
     {
         $state    = bin2hex(random_bytes(16));
         $verifier = self::base64url(random_bytes(48)); // 64文字
         Cache::write('state_' . $state, ['user_id' => $userId, 'verifier' => $verifier], self::STATE_CACHE);
 
-        return $this->baseUrl . '/oauth/authorize?' . http_build_query([
+        $url = $this->baseUrl . '/oauth/authorize?' . http_build_query([
             'response_type'         => 'code',
             'client_id'             => $this->clientId,
             'redirect_uri'          => $this->redirectUri,
@@ -51,19 +55,22 @@ class KamahoOAuthService
             'code_challenge'        => self::base64url(hash('sha256', $verifier, true)),
             'code_challenge_method' => 'S256',
         ]);
+
+        return ['url' => $url, 'state' => $state];
     }
 
     /**
      * 戻ってきた認可コードをトークンに換える。state は1回だけ使える。
      *
+     * @param int|null $userId 始めたときと同じ（ログインなら null）
      * @throws \RuntimeException state が合わない・kamaho が拒否した
      */
-    public function exchange(int $userId, string $code, string $state): string
+    public function exchange(?int $userId, string $code, string $state): string
     {
         $key   = 'state_' . $state;
         $saved = $state === '' ? null : Cache::read($key, self::STATE_CACHE);
         Cache::delete($key, self::STATE_CACHE);
-        if (!is_array($saved) || (int)$saved['user_id'] !== $userId) {
+        if (!is_array($saved) || !array_key_exists('user_id', $saved) || $saved['user_id'] !== $userId) {
             throw new \RuntimeException('連携の手続きの期限が切れたか、別の画面で始めたものです。もう一度ボタンから連携してください。');
         }
 
@@ -82,6 +89,28 @@ class KamahoOAuthService
         }
 
         return $token;
+    }
+
+    /**
+     * トークンの持ち主。
+     *
+     * @return array{kamaho_user_id: int, name: string, is_admin: bool, rooms: list<string>}
+     * @throws \RuntimeException 取得できなかった
+     */
+    public function fetchProfile(string $token): array
+    {
+        [$status, $body] = $this->request('GET', '/oauth/userinfo', null, $token);
+        $id = (int)($body['sub'] ?? 0);
+        if ($status !== 200 || $id <= 0) {
+            throw new \RuntimeException('食数管理システムからアカウントの情報を取得できませんでした。');
+        }
+
+        return [
+            'kamaho_user_id' => $id,
+            'name'           => (string)($body['name'] ?? ''),
+            'is_admin'       => !empty($body['is_admin']),
+            'rooms'          => array_values(array_map('strval', (array)($body['rooms'] ?? []))),
+        ];
     }
 
     /** 連携の解除。kamaho 側で取り消せなくても、こちらでは消す（呼び出し側） */

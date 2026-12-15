@@ -17,6 +17,8 @@ return static function (RouteBuilder $routes): void {
         $routes->connect('/auth/login',  ['controller' => 'Auth', 'action' => 'login'],  ['_name' => 'auth_login',  '_method' => 'POST']);
         $routes->connect('/auth/logout', ['controller' => 'Auth', 'action' => 'logout'], ['_name' => 'auth_logout', '_method' => 'POST']);
         $routes->connect('/auth/me',     ['controller' => 'Auth', 'action' => 'me'],     ['_name' => 'auth_me',     '_method' => 'GET']);
+        $routes->connect('/auth/kamaho/start', ['controller' => 'Auth', 'action' => 'kamahoStart'], ['_method' => 'POST']);
+        $routes->connect('/auth/kamaho/callback', ['controller' => 'Auth', 'action' => 'kamahoCallback'], ['_method' => 'POST']);
         $routes->connect('/auth/kamaho-link', ['controller' => 'Auth', 'action' => 'kamahoLink'], ['_name' => 'auth_kamaho_link', '_method' => 'GET']);
         $routes->connect('/auth/kamaho-link', ['controller' => 'Auth', 'action' => 'updateKamahoLink'], ['_method' => 'PUT']);
 

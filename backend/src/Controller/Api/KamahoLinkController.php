@@ -39,7 +39,7 @@ class KamahoLinkController extends AppController
             return;
         }
 
-        $this->respond(200, ['ok' => true, 'url' => $this->oauth->authorizeUrl((int)$user['id'])]);
+        $this->respond(200, ['ok' => true] + $this->oauth->authorizeUrl((int)$user['id']));
     }
 
     public function callback(): void
@@ -62,7 +62,22 @@ class KamahoLinkController extends AppController
             return;
         }
 
+        try {
+            $profile = $this->oauth->fetchProfile($token);
+        } catch (\RuntimeException $e) {
+            $this->oauth->revoke($token);
+            $this->respond(502, ['ok' => false, 'message' => $e->getMessage()]);
+            return;
+        }
+        $other = $this->userRepository->findByKamahoUserId($profile['kamaho_user_id']);
+        if ($other && (int)$other->id !== (int)$user['id']) {
+            $this->oauth->revoke($token);
+            $this->respond(409, ['ok' => false, 'message' => 'この食数管理システムのアカウントは、別の利用者と連携済みです。']);
+            return;
+        }
+
         $entity = $this->userRepository->findById((int)$user['id']);
+        $entity->kamaho_user_id = $profile['kamaho_user_id'];
         $old = $entity->kamaho_token_enc ?? null;
         $entity->kamaho_token_enc = $this->crypto->encrypt($token);
         $entity->kamaho_linked_at = FrozenTime::now();
@@ -92,6 +107,7 @@ class KamahoLinkController extends AppController
         }
         $entity->kamaho_token_enc = null;
         $entity->kamaho_linked_at = null;
+        $entity->kamaho_user_id = null;
         $this->userRepository->save($entity);
 
         $this->respond(200, ['ok' => true]);

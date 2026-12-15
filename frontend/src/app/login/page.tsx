@@ -2,7 +2,8 @@
 
 import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { login } from '../_lib/api/client'
+import { login, startKamahoLogin } from '../_lib/api/client'
+import { rememberKamahoState } from '../_lib/kamahoOAuth'
 import { saveAuth, isLoggedIn } from '../_lib/auth'
 
 function LoginForm() {
@@ -12,6 +13,7 @@ function LoginForm() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [kamahoLoading, setKamahoLoading] = useState(false)
 
   useEffect(() => {
     if (isLoggedIn()) router.replace('/')
@@ -36,6 +38,20 @@ function LoginForm() {
       setError('ログインIDかパスワードが違います。入力し直してください。')
     } finally {
       setLoading(false)
+    }
+  }
+
+  // 食数管理システムのログイン画面へ移る。ログイン済みならそのまま戻ってくる
+  const handleKamahoLogin = async () => {
+    setKamahoLoading(true)
+    setError(null)
+    try {
+      const res = await startKamahoLogin()
+      rememberKamahoState(res.data.state, 'login', searchParams?.get('redirect') || '/')
+      window.location.assign(res.data.url)
+    } catch {
+      setError('食数管理システムでのログインを始められませんでした。')
+      setKamahoLoading(false)
     }
   }
 
@@ -73,6 +89,23 @@ function LoginForm() {
             </p>
           )}
 
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={handleKamahoLogin}
+            disabled={kamahoLoading || loading}
+            style={{ width: '100%', justifyContent: 'center', padding: '0.6rem' }}
+          >
+            {kamahoLoading ? '移動しています' : '食数管理システムでログイン'}
+          </button>
+          <p className="muted" style={{ margin: '0.4rem 0 1rem', fontSize: 'var(--fs-sm)' }}>
+            食数管理システムと同じIDとパスワードで入れます。
+          </p>
+
+          <p className="muted" style={{ margin: '0 0 0.6rem', fontSize: 'var(--fs-sm)', borderTop: '1px solid var(--rule)', paddingTop: '0.8rem' }}>
+            発注システム専用のIDで入る
+          </p>
+
           <label className="field">
             <span>ログインID</span>
             <input
@@ -81,7 +114,6 @@ function LoginForm() {
               value={loginId}
               onChange={(e) => setLoginId(e.target.value)}
               autoComplete="username"
-              autoFocus
             />
           </label>
 
@@ -98,8 +130,8 @@ function LoginForm() {
 
           <button
             type="submit"
-            className="btn btn--primary"
-            disabled={loading}
+            className="btn"
+            disabled={loading || kamahoLoading}
             style={{ width: '100%', justifyContent: 'center', padding: '0.5rem' }}
           >
             {loading ? 'ログインしています' : 'ログイン'}

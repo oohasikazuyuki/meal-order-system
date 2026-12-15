@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
-const PUBLIC_PATHS = ['/login']
+// /kamaho/callback は食数管理システムでのログインから戻ってくるところ（まだログインしていない）
+const PUBLIC_PATHS = ['/login', '/kamaho/callback']
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl

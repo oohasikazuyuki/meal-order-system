@@ -26,6 +26,7 @@ import {
   type SupplierInput,
 } from '../_lib/api/client'
 import { todayStr, DOW_MON_FIRST } from '../_lib/date'
+import { rememberKamahoState } from '../_lib/kamahoOAuth'
 import { useStringParam } from '../_lib/useUrlState'
 import ErrorNotice from '../_components/ErrorNotice'
 import ConfirmDialog from '../_components/ConfirmDialog'
@@ -143,6 +144,7 @@ function RoomsTab() {
     setSuccessMsg(null)
     try {
       const res = await startKamahoLink()
+      rememberKamahoState(res.data.state, 'link', '/master')
       window.location.assign(res.data.url)
     } catch (e) {
       setError(getApiErrorMessage(e, '食数管理システムとの連携を始められませんでした。'))

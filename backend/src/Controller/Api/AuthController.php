@@ -4,6 +4,7 @@ namespace App\Controller\Api;
 use App\Controller\AppController;
 use App\Repository\UserRepository;
 use App\Service\AuthService;
+use App\Service\KamahoOAuthService;
 use App\Service\CredentialCryptoService;
 use Cake\I18n\FrozenTime;
 
@@ -84,6 +85,51 @@ class AuthController extends AppController
             'user' => $result['user'],
         ]);
         $this->viewBuilder()->setOption('serialize', ['ok', 'user']);
+    }
+
+    /** POST /api/auth/kamaho/start.json（ログインなし）→ 食数管理システムの画面の URL と state */
+    public function kamahoStart(): void
+    {
+        $oauth = new KamahoOAuthService();
+        if (!$oauth->isConfigured()) {
+            $this->response = $this->response->withStatus(503);
+            $this->set(['ok' => false, 'message' => '食数管理システムでのログインは設定されていません。']);
+            $this->viewBuilder()->setOption('serialize', ['ok', 'message']);
+            return;
+        }
+        $this->set(['ok' => true] + $oauth->authorizeUrl(null));
+        $this->viewBuilder()->setOption('serialize', ['ok', 'url', 'state']);
+    }
+
+    /** POST /api/auth/kamaho/callback.json（ログインなし）{code, state} → login と同じ形 */
+    public function kamahoCallback(): void
+    {
+        $code  = (string)$this->request->getData('code', '');
+        $state = (string)$this->request->getData('state', '');
+        $oauth = new KamahoOAuthService();
+        try {
+            if ($code === '' || $state === '') {
+                throw new \RuntimeException('ログインの手続きが正しくありません。もう一度お試しください。');
+            }
+            $kamahoToken = $oauth->exchange(null, $code, $state);
+            $profile = $oauth->fetchProfile($kamahoToken);
+        } catch (\RuntimeException $e) {
+            $this->response = $this->response->withStatus(400);
+            $this->set(['ok' => false, 'message' => $e->getMessage()]);
+            $this->viewBuilder()->setOption('serialize', ['ok', 'message']);
+            return;
+        }
+
+        $result = $this->authService->loginWithKamaho($kamahoToken, $profile);
+        if (!$result['success']) {
+            $oauth->revoke($kamahoToken);
+            $this->response = $this->response->withStatus($result['status']);
+            $this->set(['ok' => false, 'message' => $result['message']]);
+            $this->viewBuilder()->setOption('serialize', ['ok', 'message']);
+            return;
+        }
+        $this->set(['ok' => true, 'token' => $result['token'], 'user' => $result['user']]);
+        $this->viewBuilder()->setOption('serialize', ['ok', 'token', 'user']);
     }
 
     /** GET /api/auth/kamaho-link.json */
