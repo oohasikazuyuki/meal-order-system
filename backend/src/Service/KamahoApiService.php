@@ -15,11 +15,13 @@ use Cake\Log\Log;
  *   GET /TReservationInfo/getAllRoomsMealCounts
  *     → {"ok":true,"data":{"result":[{"date":"YYYY-MM-DD","morning":N,"lunch":N,"dinner":N,"bento":N,"total":N}]}}
  *
- *   GET /TReservationInfo/getUsersByRoom/{roomId}?date=YYYY-MM-DD
- *     → {"ok":true,"data":{"usersByRoom":[{"id":N,"name":"...","morning":bool,"noon":bool,"night":bool,"bento":bool}]}}
+ *   GET /TReservationInfo/exportJson?from=YYYY-MM-DD&to=YYYY-MM-DD（職員・管理者のみ）
+ *     → {"ok":true,"data":{"rooms":{"部屋名":{"YYYY-MM-DD":{"朝":N,"昼":N,"夜":N,"弁当":N}}}}}
+ *     kamaho の月次エクスポートと同じ数え方（予約行の部屋で数え、今日+14日以内は i_change_flag、それより先は eat_flag）。
+ *     食べる人がいない部屋・日は含まれない。
  *
- *   GET /MRoomInfo/
- *     → HTML ページ（部屋一覧）
+ *   GET /MRoomInfo/?limit=100
+ *     → HTML ページ（部屋一覧。ページ送りがあるので件数を広げて1ページで取る）
  */
 class KamahoApiService
 {
@@ -55,11 +57,13 @@ class KamahoApiService
 
         $this->ensureLoggedIn();
 
-        $html = $this->get($this->baseUrl . '/MRoomInfo/');
+        // 既定のページ件数（20件）を超える部屋を取りこぼさないよう広げる
+        $html = $this->get($this->baseUrl . '/MRoomInfo/?limit=100');
         $rooms = $this->parseRoomsFromHtml($html);
 
         if (empty($rooms)) {
-            Log::warning('KamahoApiService: getRooms() returned no rooms from MRoomInfo HTML');
+            // 「部屋1」のような仮の名前で部屋が増えないよう、読めなければ失敗にする
+            throw new \RuntimeException('kamaho の部屋一覧を読み取れませんでした');
         }
 
         $this->roomsCache = $rooms;
@@ -83,39 +87,45 @@ class KamahoApiService
     }
 
     /**
-     * 指定日の部屋名別・食事種別別食数を返す
-     * getUsersByRoom/{id}?date=YYYY-MM-DD を各部屋ごとに呼び出して集計する
+     * 期間の部屋名別・食事種別別食数を返す（1回の問い合わせ）
      *
-     * @param string $date YYYY-MM-DD
-     * @return array<string, array<int, int>> 部屋名 => [meal_type => count]
-     *   meal_type: 1=朝食, 2=昼食, 3=夕食, 4=弁当
+     * @param string $from YYYY-MM-DD
+     * @param string $to   YYYY-MM-DD（含む）
+     * @return array<string, array<string, array<int, int>>> 日付 => 部屋名 => [meal_type => count]
+     *   meal_type: 1=朝食, 2=昼食, 3=夕食, 4=弁当。食べる人がいない日・部屋はキーごと無い。
+     * @throws \RuntimeException 取得できなかったとき（0 と取り違えないよう例外にする）
      */
-    public function getMealCountsByRoomForDate(string $date): array
+    public function getMealCountsByRoomForRange(string $from, string $to): array
     {
         $this->ensureLoggedIn();
-        $rooms = $this->getRooms();
-        $result = [];
 
-        foreach ($rooms as $roomId => $roomName) {
-            $url  = $this->baseUrl . "/TReservationInfo/getUsersByRoom/{$roomId}?date={$date}";
-            $body = $this->get($url);
-            $json = json_decode($body, true);
-
-            if (json_last_error() !== JSON_ERROR_NONE || empty($json['ok'])) {
-                Log::warning("KamahoApiService: getUsersByRoom/$roomId failed for $date");
-                $result[$roomName] = [1 => 0, 2 => 0, 3 => 0, 4 => 0];
-                continue;
-            }
-
-            $users = $json['data']['usersByRoom'] ?? [];
-            $result[$roomName] = [
-                1 => count(array_filter($users, fn($u) => !empty($u['morning']))),
-                2 => count(array_filter($users, fn($u) => !empty($u['noon']))),
-                3 => count(array_filter($users, fn($u) => !empty($u['night']))),
-                4 => count(array_filter($users, fn($u) => !empty($u['bento']))),
-            ];
+        $url  = $this->baseUrl . '/TReservationInfo/exportJson?' . http_build_query(['from' => $from, 'to' => $to]);
+        $json = json_decode($this->get($url), true);
+        if (!is_array($json) || empty($json['ok'])) {
+            Log::error("KamahoApiService: exportJson failed for $from..$to");
+            throw new \RuntimeException('kamaho から食数を取得できませんでした');
         }
 
+        return self::parseExportRooms($json['data']['rooms'] ?? []);
+    }
+
+    /**
+     * exportJson の rooms（部屋名 => 日付 => 食事名 => 人数）を 日付 => 部屋名 => [meal_type => 人数] に組み替える
+     *
+     * @return array<string, array<string, array<int, int>>>
+     */
+    public static function parseExportRooms(array $rooms): array
+    {
+        // kamaho の MealType::LABEL_SHORT_NIGHT
+        $labels = [1 => '朝', 2 => '昼', 3 => '夜', 4 => '弁当'];
+        $result = [];
+        foreach ($rooms as $roomName => $dates) {
+            foreach ((array)$dates as $date => $counts) {
+                foreach ($labels as $mealType => $label) {
+                    $result[$date][(string)$roomName][$mealType] = (int)($counts[$label] ?? 0);
+                }
+            }
+        }
         return $result;
     }
 
@@ -124,24 +134,24 @@ class KamahoApiService
      * getAllRoomsMealCounts エンドポイントを使用（data.result 形式）
      *
      * @param string $date YYYY-MM-DD
+     * kamaho 側は管理者だけが使える。
+     *
      * @return array<int, int> meal_type => count (1=朝食, 2=昼食, 3=夕食, 4=弁当)
+     * @throws \RuntimeException 取得できなかったとき
      */
     public function getMealCountsByDate(string $date): array
     {
         $this->ensureLoggedIn();
 
-        $url  = $this->baseUrl . '/TReservationInfo/getAllRoomsMealCounts';
+        // 期間を渡さないと kamaho の既定（前月初〜翌月末）になり、範囲外の日は0になる
+        $url  = $this->baseUrl . '/TReservationInfo/getAllRoomsMealCounts?' . http_build_query(['from' => $date, 'to' => $date]);
         $body = $this->get($url);
 
         $json = json_decode($body, true);
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            Log::error('kamaho getMealCountsByDate: invalid JSON: ' . substr($body, 0, 200));
-            return [1 => 0, 2 => 0, 3 => 0, 4 => 0];
-        }
-
-        if (empty($json['ok'])) {
-            Log::error('kamaho getMealCountsByDate: ok=false: ' . ($json['message'] ?? ''));
-            return [1 => 0, 2 => 0, 3 => 0, 4 => 0];
+        // 権限が無い（kamaho の管理者でない）ときも ok=false になる。0 と取り違えないよう例外にする
+        if (!is_array($json) || empty($json['ok'])) {
+            Log::error('kamaho getMealCountsByDate failed: ' . (is_array($json) ? ($json['message'] ?? '') : substr($body, 0, 200)));
+            throw new \RuntimeException('kamaho から全施設の食数を取得できませんでした（連携アカウントが kamaho の管理者か確認してください）');
         }
 
         // レスポンス形式: {"ok":true,"data":{"result":[{"date":"...","morning":N,"lunch":N,"dinner":N,"bento":N}]}}
@@ -244,23 +254,6 @@ class KamahoApiService
                     if ($id > 0 && !ctype_digit($name)) {
                         $rooms[$id] = $name;
                     }
-                }
-            }
-        }
-
-        // 上記で取得できない場合、インラインJSの __TRESP.currentRoom などを利用
-        if (empty($rooms)) {
-            // フォールバック: getUsersByRoom 1-20 を試して応答があるものを収集
-            Log::warning('KamahoApiService: parseRoomsFromHtml failed, falling back to probe');
-            for ($id = 1; $id <= 20; $id++) {
-                $url  = $this->baseUrl . "/TReservationInfo/getUsersByRoom/{$id}";
-                $body = $this->get($url);
-                $json = json_decode($body, true);
-                if (!empty($json['ok'])) {
-                    // 部屋名は取得できないため、とりあえず ID を名前とする
-                    $rooms[$id] = "部屋{$id}";
-                } else {
-                    break;
                 }
             }
         }

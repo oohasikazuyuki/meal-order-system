@@ -550,6 +550,8 @@ export interface BlockOrderQuantitiesResponse {
   ok: boolean;
   date: string;
   blocks: BlockWithQuantities[];
+  /** 食数管理システムから食数を取れなかった（未保存の枠は0になっている） */
+  kamaho_error?: boolean;
 }
 
 export interface SaveBlockOrderQuantitiesInput {

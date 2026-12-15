@@ -104,6 +104,28 @@ class CoreFlowsTest extends TestCase
         $this->assertSame(9, $dinner['order_quantity']);
     }
 
+    /** kamaho から取れなかった日は 0 で黙らず kamaho_error を立てる */
+    public function testIndexFlagsKamahoErrorWhenCountsUnavailable(): void
+    {
+        $this->insert('blocks', ['name' => 'Aブロック']);
+        \Cake\Cache\Cache::clear('kamaho');
+        $prev = getenv('KAMAHO_LOGIN_ACCOUNT');
+        putenv('KAMAHO_LOGIN_ACCOUNT='); // 連携先に行く前に失敗させる
+        try {
+            $this->apiGet('/api/block-order-quantities.json?date=2030-01-08');
+        } finally {
+            putenv($prev === false ? 'KAMAHO_LOGIN_ACCOUNT' : "KAMAHO_LOGIN_ACCOUNT=$prev");
+            \Cake\Cache\Cache::clear('kamaho');
+        }
+        $this->assertResponseOk();
+        $body = json_decode((string)$this->_response->getBody(), true);
+        $this->assertTrue($body['kamaho_error']);
+        $this->assertSame(0, $body['blocks'][0]['quantities'][0]['total_kamaho_count']);
+
+        $this->apiGet('/api/block-order-quantities.json?date=2030-02-30');
+        $this->assertResponseCode(400);
+    }
+
     // ── 発注書・献立表の数量 ────────────────────────────────────
 
     /**
