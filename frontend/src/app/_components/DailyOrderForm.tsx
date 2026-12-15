@@ -9,6 +9,7 @@ import {
   MEAL_TYPE_LABELS,
   type MealType,
   type BlockWithQuantities,
+  type BlockOrderQuantitiesResponse,
   type BlockQuantityRow,
   type Supplier,
 } from '../_lib/api/client'
@@ -42,6 +43,8 @@ export default function DailyOrderForm() {
   const [saving, setSaving] = useState<string | null>(null) // dateStr または 'all'
   const [error, setError] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  // 食数管理システムから食数を取れなかった日がある（その日の食数は0のまま表示される）
+  const [kamahoDown, setKamahoDown] = useState(false)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [showPrintMenu, setShowPrintMenu] = useState(false)
@@ -67,6 +70,7 @@ export default function DailyOrderForm() {
     setLoading(true)
     setError(null)
     setLoadError(null)
+    setKamahoDown(false)
     setSuccessMsg(null)
 
     const dates = getWeekDates(ws)
@@ -74,7 +78,8 @@ export default function DailyOrderForm() {
     setWeekData({})
     setWeekEditState({})
 
-    const apply = (ds: string, blocks: BlockWithQuantities[]) => {
+    const apply = (ds: string, { blocks, kamaho_error }: BlockOrderQuantitiesResponse) => {
+      if (kamaho_error) setKamahoDown(true)
       setWeekData((prev) => ({ ...prev, [ds]: blocks }))
       const state: DayEditState = {}
       for (const block of blocks) {
@@ -96,7 +101,7 @@ export default function DailyOrderForm() {
     const firstIdx = Math.min(Math.max(activeDayRef.current, 0), 6)
     try {
       const first = await fetchBlockOrderQuantities(dates[firstIdx])
-      apply(dates[firstIdx], first.data.blocks)
+      apply(dates[firstIdx], first.data)
     } catch {
       setLoadError('この週の食数を読み込めませんでした。通信を確認してください。')
       setLoading(false)
@@ -107,7 +112,7 @@ export default function DailyOrderForm() {
     const rest = dates.filter((_, i) => i !== firstIdx)
     const results = await Promise.allSettled(rest.map((d) => fetchBlockOrderQuantities(d)))
     results.forEach((r, i) => {
-      if (r.status === 'fulfilled') apply(rest[i], r.value.data.blocks)
+      if (r.status === 'fulfilled') apply(rest[i], r.value.data)
     })
   }, [])
 
@@ -334,6 +339,14 @@ export default function DailyOrderForm() {
 
       {loadError && (
         <ErrorNotice message={loadError} onRetry={() => loadWeek(weekStart)} busy={loading} />
+      )}
+
+      {kamahoDown && (
+        <ErrorNotice
+          message="食数管理システムから食数を取得できなかった日があります（0人と表示されています）。保存する前に、しばらくしてから読み込み直してください。"
+          onRetry={() => loadWeek(weekStart)}
+          busy={loading}
+        />
       )}
 
       {(error ?? pdfError) && <ErrorNotice message={(error ?? pdfError)!} />}

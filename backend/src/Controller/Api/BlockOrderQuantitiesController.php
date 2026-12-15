@@ -41,7 +41,13 @@ class BlockOrderQuantitiesController extends AppController
             return;
         }
 
-        $date = $this->request->getQuery('date', date('Y-m-d'));
+        $date = (string)$this->request->getQuery('date', date('Y-m-d'));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || !checkdate((int)substr($date, 5, 2), (int)substr($date, 8, 2), (int)substr($date, 0, 4))) {
+            $this->response = $this->response->withStatus(400);
+            $this->set(['ok' => false, 'message' => 'date が不正です（YYYY-MM-DD）']);
+            $this->viewBuilder()->setOption('serialize', ['ok', 'message']);
+            return;
+        }
 
         // 1. ブロック+部屋+グラム設定
         $blocks = $this->Blocks->find('all')
@@ -61,9 +67,12 @@ class BlockOrderQuantitiesController extends AppController
         // 3. kamahoから部屋別食数取得
         //    保存済みの値があるセルでは kamaho の値を使わないため、
         //    全ブロック×全食事種別が保存済みなら外部通信そのものを省く。
+        //    取れなかったときは null（0 と区別して画面に知らせる）
         $kamahoByRoom = $this->needsKamahoCounts($blocks, $savedByBlockMeal)
             ? $this->loadKamahoMealCounts($date)
             : [];
+        $kamahoError  = $kamahoByRoom === null;
+        $kamahoByRoom ??= [];
 
         // 4. この日のメニュー一覧（名前・グラム量）
         $menuRows   = $this->Menus->find()
@@ -127,8 +136,8 @@ class BlockOrderQuantitiesController extends AppController
             ];
         }
 
-        $this->set(['ok' => true, 'date' => $date, 'blocks' => $result]);
-        $this->viewBuilder()->setOption('serialize', ['ok', 'date', 'blocks']);
+        $this->set(['ok' => true, 'date' => $date, 'blocks' => $result, 'kamaho_error' => $kamahoError]);
+        $this->viewBuilder()->setOption('serialize', ['ok', 'date', 'blocks', 'kamaho_error']);
     }
 
     /**
@@ -217,37 +226,45 @@ class BlockOrderQuantitiesController extends AppController
     }
 
     /**
-     * kamaho の部屋別食数を取得する。
+     * kamaho の部屋別食数を取得する。取れなかったときは null。
      *
-     * 1週間分の画面は同じ瞬間に7日分を並べて要求するため、結果も失敗も短時間キャッシュする。
-     * 連携が未設定・停止中でも、7回続けて数百msずつ待たされることがなくなる。
+     * 画面は1週間（月〜日）を並べるので、最初の1日で週全体を1回で取って日ごとにキャッシュする。
+     * 残りの6日はキャッシュから返り、kamaho には行かない。
+     *
+     * @return array<string, array<int, int>>|null 部屋名 => [meal_type => count]
      */
-    private function loadKamahoMealCounts(string $date): array
+    private function loadKamahoMealCounts(string $date): ?array
     {
         $cacheKey = 'kamaho_meal_counts_' . $date;
         $cached   = Cache::read($cacheKey, 'kamaho');
-        if ($cached !== null) {
-            return is_array($cached) ? $cached : [];
+        if (is_array($cached)) {
+            return $cached;
         }
 
-        // 直前に接続できなかったなら、他の日付でも試さずに0扱いで返す。
-        // 連携先が落ちている間、画面を開くたびに全日分待たされるのを防ぐ。
+        // 直前に接続できなかったなら、他の日付でも試さない。
+        // 連携先が落ちている間、画面を開くたびに待たされるのを防ぐ。
         if (Cache::read(self::KAMAHO_DOWN_KEY, 'kamaho')) {
-            return [];
+            return null;
         }
 
-        $counts = [];
+        $monday = (new \DateTimeImmutable($date))->modify('monday this week');
         try {
-            $counts = $this->buildKamahoServiceFromRequest()->getMealCountsByRoomForDate($date);
+            $byDate = $this->buildKamahoServiceFromRequest()->getMealCountsByRoomForRange(
+                $monday->format('Y-m-d'),
+                $monday->modify('+6 days')->format('Y-m-d'),
+            );
         } catch (\Throwable $e) {
-            // kamaho が取れなくても継続（0扱い）
             Cache::write(self::KAMAHO_DOWN_KEY, true, 'kamaho');
+            return null;
         }
 
-        // 失敗時（空配列）も書き込む。同じ失敗を短時間で繰り返し試さないため。
-        Cache::write($cacheKey, $counts, 'kamaho');
+        // 食べる人がいない日はキーが無いので、空として週の全日を書く
+        for ($i = 0; $i < 7; $i++) {
+            $d = $monday->modify("+$i days")->format('Y-m-d');
+            Cache::write('kamaho_meal_counts_' . $d, $byDate[$d] ?? [], 'kamaho');
+        }
 
-        return $counts;
+        return $byDate[$date] ?? [];
     }
 
     private function buildKamahoServiceFromRequest(): KamahoApiService
