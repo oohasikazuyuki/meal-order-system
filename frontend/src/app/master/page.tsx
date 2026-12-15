@@ -17,9 +17,9 @@ import {
   deleteSupplierTemplate,
   downloadSupplierTemplate,
   fetchKamahoMealCounts,
-  loginKamahoIntegration,
   getKamahoLink,
-  updateKamahoLink,
+  startKamahoLink,
+  unlinkKamaho,
   type Room,
   type Block,
   type Supplier,
@@ -88,9 +88,9 @@ function RoomsTab() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
   const [mealCounts, setMealCounts] = useState<Record<string, number>>({})
   const [loadingMealCounts, setLoadingMealCounts] = useState(false)
-  const [kamahoAccount, setKamahoAccount] = useState('')
-  const [kamahoPassword, setKamahoPassword] = useState('')
-  const [kamahoLoggingIn, setKamahoLoggingIn] = useState(false)
+  // 食数管理システムとの連携（null は読み込み中）
+  const [kamahoLink, setKamahoLink] = useState<{ linked: boolean; linkedAt: string | null } | null>(null)
+  const [kamahoLinking, setKamahoLinking] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Room | null>(null)
 
   const loadRooms = useCallback(async () => {
@@ -126,37 +126,40 @@ function RoomsTab() {
     loadMealCounts()
   }, [loadMealCounts])
 
-  useEffect(() => {
+  const loadKamahoLink = useCallback(() => {
     getKamahoLink()
-      .then((res) => setKamahoAccount(res.data.kamaho_login_id ?? ''))
-      .catch(() => {})
+      .then((res) => setKamahoLink({ linked: !!res.data.has_kamaho_link, linkedAt: res.data.kamaho_linked_at ?? null }))
+      .catch(() => setKamahoLink({ linked: false, linkedAt: null }))
   }, [])
 
-  const handleKamahoLogin = async () => {
-    const account = kamahoAccount.trim()
-    if (!account || !kamahoPassword) {
-      setError('連携ログインIDとパスワードの両方を入力してください。')
-      return
-    }
-    setKamahoLoggingIn(true)
+  useEffect(() => {
+    loadKamahoLink()
+  }, [loadKamahoLink])
+
+  // 食数管理システムの許可画面へ移る。許可すると /kamaho/callback に戻ってくる
+  const handleKamahoLink = async () => {
+    setKamahoLinking(true)
     setError(null)
     setSuccessMsg(null)
     try {
-      const res = await loginKamahoIntegration(account, kamahoPassword)
-      setSuccessMsg(`${res.data.message}（部屋 ${res.data.room_count} 件）`)
-      loadMealCounts()
+      const res = await startKamahoLink()
+      window.location.assign(res.data.url)
     } catch (e) {
-      setError(getApiErrorMessage(e, '食数管理システムにログインできませんでした。IDとパスワードを確認してください。'))
-    } finally {
-      setKamahoLoggingIn(false)
+      setError(getApiErrorMessage(e, '食数管理システムとの連携を始められませんでした。'))
+      setKamahoLinking(false)
     }
   }
 
-  const handleKamahoCredentialClear = () => {
-    updateKamahoLink({ kamaho_login_id: '' }).catch(() => {})
-    setKamahoAccount('')
-    setKamahoPassword('')
-    setSuccessMsg('連携ログイン情報を消しました')
+  const handleKamahoUnlink = async () => {
+    setError(null)
+    setSuccessMsg(null)
+    try {
+      await unlinkKamaho()
+      setSuccessMsg('食数管理システムとの連携を解除しました')
+      loadKamahoLink()
+    } catch (e) {
+      setError(getApiErrorMessage(e, '連携を解除できませんでした。'))
+    }
   }
 
   const handleSync = async () => {
@@ -234,43 +237,32 @@ function RoomsTab() {
           </div>
         </div>
         <div className="sheet__body">
-          <div className="grid2">
-            <label className="field">
-              <span>連携ログインID</span>
-              <input
-                className="input"
-                type="text"
-                value={kamahoAccount}
-                onChange={(e) => setKamahoAccount(e.target.value)}
-                autoComplete="username"
-              />
-            </label>
-            <label className="field">
-              <span>連携パスワード</span>
-              <input
-                className="input"
-                type="password"
-                value={kamahoPassword}
-                onChange={(e) => setKamahoPassword(e.target.value)}
-                autoComplete="current-password"
-              />
-            </label>
-          </div>
           <div className="btnrow">
-            <button
-              type="button"
-              className="btn btn--primary"
-              onClick={handleKamahoLogin}
-              disabled={kamahoLoggingIn}
-            >
-              {kamahoLoggingIn ? 'つないでいます' : '連携ログイン'}
-            </button>
-            <button type="button" className="btn" onClick={handleKamahoCredentialClear}>
-              連携情報を消す
-            </button>
-            <span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>
-              ログインすると、向こうに登録されている部屋名を取り込めます。
-            </span>
+            {kamahoLink?.linked ? (
+              <>
+                <span>
+                  連携しています
+                  {kamahoLink.linkedAt && <span className="muted">（{kamahoLink.linkedAt}）</span>}
+                </span>
+                <button type="button" className="btn" onClick={handleKamahoUnlink}>
+                  連携を解除する
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={handleKamahoLink}
+                  disabled={kamahoLinking || kamahoLink === null}
+                >
+                  {kamahoLinking ? '移動しています' : '食数管理システムと連携する'}
+                </button>
+                <span className="muted" style={{ fontSize: 'var(--fs-sm)' }}>
+                  食数管理システムのログイン画面に移ります。職員か管理者のアカウントでログインして「許可する」を押してください。
+                </span>
+              </>
+            )}
           </div>
           {kamahoRooms.length > 0 && (
             <p className="muted" style={{ margin: '0.5rem 0 0', fontSize: 'var(--fs-sm)' }}>

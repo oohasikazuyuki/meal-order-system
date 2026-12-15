@@ -18,5 +18,5 @@ class User extends Entity
         'api_token_expires_at' => true,
     ];
 
-    protected array $_hidden = ['password', 'kamaho_password_enc'];
+    protected array $_hidden = ['password', 'kamaho_password_enc', 'kamaho_token_enc'];
 }

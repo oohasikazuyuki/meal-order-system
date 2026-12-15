@@ -111,7 +111,7 @@ class AuthController extends AppController
         $this->set([
             'ok' => true,
             'kamaho_login_id' => $user->kamaho_login_id ?: null,
-            'has_kamaho_link' => !empty($user->kamaho_login_id) && !empty($user->kamaho_password_enc),
+            'has_kamaho_link' => !empty($user->kamaho_token_enc),
             'kamaho_linked_at' => $user->kamaho_linked_at ? $user->kamaho_linked_at->format('Y-m-d H:i:s') : null,
         ]);
         $this->viewBuilder()->setOption('serialize', ['ok', 'kamaho_login_id', 'has_kamaho_link', 'kamaho_linked_at']);
@@ -165,7 +165,7 @@ class AuthController extends AppController
         $this->set([
             'ok' => true,
             'kamaho_login_id' => $user->kamaho_login_id ?: null,
-            'has_kamaho_link' => !empty($user->kamaho_login_id) && !empty($user->kamaho_password_enc),
+            'has_kamaho_link' => !empty($user->kamaho_token_enc),
             'kamaho_linked_at' => $user->kamaho_linked_at ? $user->kamaho_linked_at->format('Y-m-d H:i:s') : null,
         ]);
         $this->viewBuilder()->setOption('serialize', ['ok', 'kamaho_login_id', 'has_kamaho_link', 'kamaho_linked_at']);

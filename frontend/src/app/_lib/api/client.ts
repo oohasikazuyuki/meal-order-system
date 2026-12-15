@@ -234,6 +234,14 @@ export const updateBirthdayMenuDate = (id: number, data: BirthdayMenuDateInput) 
 export const deleteBirthdayMenuDate = (id: number) =>
   withCacheClear(client.delete(`/birthday-menu-dates/${id}`));
 
+// --- 食数管理システムとの連携（kamaho の許可画面で連携する。パスワードは扱わない） ---
+/** kamaho の許可画面の URL を受け取る。画面はその URL へ移る */
+export const startKamahoLink = () => client.post<{ ok: boolean; url: string }>('/kamaho-link/start');
+/** 許可画面から戻ってきた code と state で連携を完了する */
+export const completeKamahoLink = (code: string, state: string) =>
+  withCacheClear(client.post<{ ok: boolean; kamaho_linked_at: string }>('/kamaho-link/callback', { code, state }));
+export const unlinkKamaho = () => withCacheClear(client.post<{ ok: boolean }>('/kamaho-link/unlink'));
+
 // --- Kamaho Rooms Sync ---
 export const syncKamahoRooms = () =>
   client.post<{ ok: boolean; added: string[]; rooms: Room[]; kamaho_rooms: string[] }>('/rooms/sync-kamaho');

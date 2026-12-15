@@ -22,6 +22,11 @@ return static function (RouteBuilder $routes): void {
 
         $routes->resources('Users', ['only' => ['index', 'create', 'update', 'delete']]);
 
+        // 食数管理システムとの連携（kamaho の許可画面で連携する）
+        $routes->connect('/kamaho-link/start', ['controller' => 'KamahoLink', 'action' => 'start'], ['_method' => 'POST']);
+        $routes->connect('/kamaho-link/callback', ['controller' => 'KamahoLink', 'action' => 'callback'], ['_method' => 'POST']);
+        $routes->connect('/kamaho-link/unlink', ['controller' => 'KamahoLink', 'action' => 'unlink'], ['_method' => 'POST']);
+
         // 部屋: kamaho同期カスタムルートを先に定義
         $routes->connect('/rooms/kamaho-login', ['controller' => 'Rooms', 'action' => 'kamahoLogin'], ['_method' => 'POST']);
         $routes->connect('/rooms/sync-kamaho', ['controller' => 'Rooms', 'action' => 'syncKamaho'], ['_method' => 'POST']);
